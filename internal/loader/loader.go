@@ -44,7 +44,7 @@ func (l *Loader) Load(ctx context.Context) []model.Secret {
 			cancel()
 			if err != nil {
 				out = append(out, model.Secret{
-					Project: src.Project, Name: fmt.Sprintf("discover %v", d.Labels),
+					Project: src.Project, Name: discoverName(d.Labels),
 					Group: d.Group, Error: describe(err),
 				})
 				continue
@@ -137,6 +137,14 @@ func describe(err error) string {
 		return "timed out"
 	}
 	return "fetch failed: " + err.Error()
+}
+
+// discoverName labels a failed discovery on the page.
+func discoverName(labels map[string]string) string {
+	if len(labels) == 0 {
+		return "discover (all secrets)"
+	}
+	return fmt.Sprintf("discover %v", labels)
 }
 
 func hasExplicit(ss []config.Secret, name string) bool {

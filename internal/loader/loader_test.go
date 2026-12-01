@@ -52,3 +52,30 @@ func TestLoad(t *testing.T) {
 		t.Errorf("missing: %+v", m)
 	}
 }
+
+func TestDiscoverEmptyLabelsLoadsAll(t *testing.T) {
+	fake := &source.Fake{Secrets: map[string]map[string]source.FakeSecret{
+		"p": {
+			"labelled":   {Data: `{"A":"1"}`, Labels: map[string]string{"team": "x"}},
+			"unlabelled": {Data: `{"B":"2"}`},
+		},
+		"other": {"elsewhere": {Data: `{"C":"3"}`}},
+	}}
+	cfg := &config.Config{
+		Server: config.Server{FetchTimeout: time.Second, Concurrency: 2},
+		Sources: []config.Source{{
+			Project:  "p",
+			Discover: &config.Discover{Format: config.FormatJSON, Group: "All"},
+		}},
+	}
+	got := map[string]bool{}
+	for _, s := range New(cfg, fake).Load(context.Background()) {
+		if s.Error != "" {
+			t.Errorf("%s: %s", s.Name, s.Error)
+		}
+		got[s.Name] = true
+	}
+	if len(got) != 2 || !got["labelled"] || !got["unlabelled"] {
+		t.Fatalf("want both secrets in project p only, got %v", got)
+	}
+}

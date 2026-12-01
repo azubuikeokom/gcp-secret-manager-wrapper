@@ -26,6 +26,24 @@ sources:
 	}
 }
 
+func TestDiscoverEmptyLabelsAllowed(t *testing.T) {
+	for name, in := range map[string]string{
+		"omitted": "sources:\n  - project: p\n    discover: {format: json}\n",
+		"empty":   "sources:\n  - project: p\n    discover: {labels: {}, format: json}\n",
+		"null":    "sources:\n  - project: p\n    discover:\n      labels:\n      format: json\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, err := Parse([]byte(in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(c.Sources[0].Discover.Labels) != 0 {
+				t.Fatalf("labels = %v, want empty", c.Sources[0].Discover.Labels)
+			}
+		})
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	tests := map[string]struct{ in, want string }{
 		"unknown field": {"sources:\n  - project: p\n    bogus: 1\n", "bogus"},
@@ -50,11 +68,11 @@ sources:
     secrets:
       - {name: s, format: json, include: [a], exclude: [b]}
 `, "not both"},
-		"discover without labels": {`
+		"discover without format": {`
 sources:
   - project: p
-    discover: {format: json}
-`, "labels: required"},
+    discover: {labels: {}}
+`, "discover.format"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

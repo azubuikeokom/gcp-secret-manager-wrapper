@@ -58,6 +58,8 @@ type Secret struct {
 	Rename  map[string]string `yaml:"rename"`
 }
 
+// Discover loads secrets by label instead of by name. Empty or omitted
+// Labels means every secret in the project.
 type Discover struct {
 	Labels map[string]string `yaml:"labels"`
 	Format Format            `yaml:"format"`
@@ -148,9 +150,6 @@ func (c *Config) Validate() error {
 			}
 		}
 		if d := src.Discover; d != nil {
-			if len(d.Labels) == 0 {
-				errs = append(errs, fmt.Errorf("%s.discover.labels: required", p))
-			}
 			if !d.Format.Valid() {
 				errs = append(errs, fmt.Errorf("%s.discover.format: %q is not one of json, yaml, env, raw", p, d.Format))
 			}

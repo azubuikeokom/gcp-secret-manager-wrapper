@@ -47,10 +47,13 @@ sources:
         rename: { DB_HOST: Database host }
   - project: acme-staging
     discover:                    # load every secret with these labels
-      labels: { team: payments }
+      labels: { team: payments } # empty ({}) or omitted = every secret in the project
       format: json
       group: Payments (staging)
 ```
+
+With `discover`, secrets you also list under `secrets` keep their own settings and
+are not loaded twice.
 
 Nested JSON/YAML is flattened to dot paths (`db.primary.password`, `list.0`).
 Unknown fields and invalid formats stop startup with every error listed.

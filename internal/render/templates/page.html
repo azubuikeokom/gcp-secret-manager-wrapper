@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secrets</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Secret Manager Wrapper</div>
+  <input id="search" type="search" placeholder="Search secrets and keys  ( / )" autocomplete="off" autofocus>
+  <div class="meta">
+    {{.SecretCount}} secrets · {{.EntryCount}} keys{{if .ErrorCount}} · <span class="err-count">{{.ErrorCount}} with errors</span>{{end}}
+    · fetched {{when .FetchedAt}}
+    <form method="post" action="/refresh" class="inline"><button type="submit" class="btn ghost">Refresh</button></form>
+  </div>
+</header>
+
+<main>
+  {{if not .Groups}}<p class="empty">No secrets configured.</p>{{end}}
+  {{range .Groups}}
+  <section class="group">
+    <h2>{{.Name}} <span class="project">{{.Project}}</span></h2>
+    {{range .Secrets}}
+    <article class="secret{{if .Error}} has-error{{end}}" data-search="{{searchText .}}">
+      <div class="secret-head">
+        <h3>{{.Name}}</h3>
+        <span class="tag">{{.Format}}</span>
+        <span class="tag">{{if ne .Version "latest"}}v{{end}}{{.Version}}</span>
+        <span class="updated">updated {{when .UpdatedAt}}</span>
+        {{range $k, $v := .Labels}}<span class="label">{{$k}}={{$v}}</span>{{end}}
+      </div>
+      {{if .Error}}
+        <p class="error">{{.Error}}</p>
+      {{else}}
+      <table class="entries">
+        {{$p := .Project}}{{$s := .Name}}
+        {{range .Entries}}
+        <tr class="entry" data-key="{{lower .Key}}">
+          <td class="key"><code>{{.Key}}</code></td>
+          <td class="val"><code class="masked" data-project="{{$p}}" data-secret="{{$s}}" data-key="{{.Key}}">••••••••</code></td>
+          <td class="actions">
+            <button type="button" class="btn reveal">Reveal</button>
+            <button type="button" class="btn copy">Copy</button>
+          </td>
+        </tr>
+        {{end}}
+      </table>
+      {{end}}
+    </article>
+    {{end}}
+  </section>
+  {{end}}
+  <p id="no-match" class="empty" hidden>No secrets or keys match.</p>
+</main>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

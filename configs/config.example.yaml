@@ -1,0 +1,25 @@
+# Copy to configs/config.yaml and edit. See README for every field.
+server:
+  port: 8080
+  cache_ttl: 5m
+  fetch_timeout: 10s
+  concurrency: 8
+
+sources:
+  - project: acme-prod
+    secrets:
+      - name: payments-api-env
+        group: Payments
+        format: json
+        version: latest
+        include: [DB_HOST, DB_USER, DB_PASSWORD]
+      - name: stripe-keys
+        group: Payments
+        format: env
+        rename:
+          STRIPE_SK: Stripe secret key
+  - project: acme-staging
+    discover:
+      labels: { team: payments }
+      format: json
+      group: Payments (staging)

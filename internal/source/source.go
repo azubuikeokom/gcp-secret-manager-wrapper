@@ -29,8 +29,19 @@ type SecretSource interface {
 	Close() error
 }
 
-// Sentinel errors so the page can show a clear reason per secret.
+// Sentinel errors. Implementations wrap them (errors.Is still matches) so the
+// page can show a short reason while the full error goes to the server log.
 var (
 	ErrNotFound         = errors.New("secret not found")
 	ErrPermissionDenied = errors.New("permission denied")
+	ErrUnauthenticated  = errors.New("not authenticated")
+	ErrUnavailable      = errors.New("service unavailable")
+	ErrInvalid          = errors.New("invalid request")
+	ErrRateLimited      = errors.New("rate limited")
 )
+
+// Permanent reports whether retrying err cannot help.
+func Permanent(err error) bool {
+	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrPermissionDenied) ||
+		errors.Is(err, ErrUnauthenticated) || errors.Is(err, ErrInvalid)
+}

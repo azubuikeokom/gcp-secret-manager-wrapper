@@ -7,6 +7,19 @@ import (
 	"time"
 )
 
+// Short, user-facing error reasons shown on the page. Full errors go to the
+// server log only.
+const (
+	ErrNotAuthenticated = "not authenticated"
+	ErrPermissionDenied = "permission denied"
+	ErrNotFound         = "not found"
+	ErrInvalid          = "invalid secret name or version"
+	ErrRateLimited      = "rate limited, try Refresh shortly"
+	ErrUnavailable      = "Secret Manager unavailable, try Refresh"
+	ErrTimedOut         = "timed out"
+	ErrFetchFailed      = "fetch failed, see server log"
+)
+
 // Entry is one key/value pair inside a secret.
 type Entry struct {
 	Key   string
@@ -43,6 +56,9 @@ type PageData struct {
 	SecretCount int
 	EntryCount  int
 	ErrorCount  int
+	// AuthError is true when any secret failed because the server has no
+	// valid Google Cloud credentials; the page shows one banner for it.
+	AuthError bool
 }
 
 // BuildPage groups secrets by project then group, sorted for a stable page.
@@ -64,6 +80,9 @@ func BuildPage(secrets []Secret, fetchedAt time.Time, user string) PageData {
 		pd.EntryCount += len(s.Entries)
 		if s.Error != "" {
 			pd.ErrorCount++
+		}
+		if s.Error == ErrNotAuthenticated {
+			pd.AuthError = true
 		}
 	}
 	sort.Slice(groups, func(a, b int) bool {

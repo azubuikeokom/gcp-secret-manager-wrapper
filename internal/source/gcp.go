@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -24,6 +25,9 @@ type GCP struct {
 func NewGCP(ctx context.Context) (*GCP, error) {
 	c, err := secretmanager.NewClient(ctx)
 	if err != nil {
+		if IsAuthError(err) {
+			return nil, errors.New("no usable Google Cloud credentials: run `gcloud auth application-default login`, or set GOOGLE_APPLICATION_CREDENTIALS")
+		}
 		return nil, fmt.Errorf("secret manager client: %w", err)
 	}
 	return &GCP{client: c}, nil
@@ -79,12 +83,65 @@ func (g *GCP) List(ctx context.Context, project string, labels map[string]string
 	return out, nil
 }
 
+// mapErr wraps SDK errors in this package's sentinels. The original error is
+// kept in the chain for the server log; the page only shows the sentinel.
 func mapErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if IsAuthError(err) {
+		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+	}
 	switch status.Code(err) {
 	case codes.NotFound:
-		return fmt.Errorf("%w: %v", ErrNotFound, err)
+		return fmt.Errorf("%w: %w", ErrNotFound, err)
 	case codes.PermissionDenied:
-		return fmt.Errorf("%w: %v", ErrPermissionDenied, err)
+		return fmt.Errorf("%w: %w", ErrPermissionDenied, err)
+	case codes.InvalidArgument, codes.FailedPrecondition:
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	case codes.ResourceExhausted:
+		return fmt.Errorf("%w: %w", ErrRateLimited, err)
+	case codes.Unavailable:
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	case codes.DeadlineExceeded:
+		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
 	}
 	return err
+}
+
+// authMarkers are substrings of credential failures that the auth libraries
+// do not always surface as codes.Unauthenticated (expired gcloud login,
+// reauth required, missing ADC, token endpoint errors).
+var authMarkers = []string{
+	"invalid_grant",
+	"invalid_rapt",
+	"reauth related error",
+	"could not find default credentials",
+	"cannot fetch token",
+	"per-rpc creds failed",
+	"oauth2:",
+	"credentials: ",
+}
+
+// IsAuthError reports whether err means the process has no valid Google
+// Cloud credentials, as opposed to a credential that lacks a permission.
+func IsAuthError(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch status.Code(err) {
+	case codes.Unauthenticated:
+		return true
+	case codes.NotFound, codes.PermissionDenied, codes.InvalidArgument,
+		codes.FailedPrecondition, codes.ResourceExhausted:
+		// The server answered, so the credentials worked.
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, m := range authMarkers {
+		if strings.Contains(msg, m) {
+			return true
+		}
+	}
+	return false
 }

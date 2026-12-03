@@ -2,6 +2,8 @@ package loader
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -77,5 +79,52 @@ func TestDiscoverEmptyLabelsLoadsAll(t *testing.T) {
 	}
 	if len(got) != 2 || !got["labelled"] || !got["unlabelled"] {
 		t.Fatalf("want both secrets in project p only, got %v", got)
+	}
+}
+
+// errSource fails every call with err.
+type errSource struct{ err error }
+
+func (e errSource) Access(context.Context, string, string, string) (source.Payload, error) {
+	return source.Payload{}, e.err
+}
+func (e errSource) List(context.Context, string, map[string]string) ([]source.Ref, error) {
+	return nil, e.err
+}
+func (errSource) Close() error { return nil }
+
+func TestErrorsAreShort(t *testing.T) {
+	long := `rpc error: code = Unavailable desc = transport: per-RPC creds failed due to error: oauth2: "invalid_grant" "reauth related error (invalid_rapt)"`
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"unauthenticated": {fmt.Errorf("%w: %s", source.ErrUnauthenticated, long), model.ErrNotAuthenticated},
+		"unavailable":     {fmt.Errorf("%w: boom", source.ErrUnavailable), model.ErrUnavailable},
+		"unknown":         {errors.New(long), model.ErrFetchFailed},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{
+				Server: config.Server{FetchTimeout: time.Second, Concurrency: 1},
+				Sources: []config.Source{
+					{Project: "p", Secrets: []config.Secret{{Name: "s", Group: "G", Format: config.FormatJSON, Version: "latest"}}},
+					{Project: "q", Discover: &config.Discover{Format: config.FormatJSON, Group: "D"}},
+				},
+			}
+			got := New(cfg, errSource{tt.err}).Load(context.Background())
+			if len(got) != 2 {
+				t.Fatalf("want 2 results (one secret, one discovery), got %d", len(got))
+			}
+			for _, s := range got {
+				if s.Error != tt.want {
+					t.Errorf("%s: error = %q, want %q", s.Name, s.Error, tt.want)
+				}
+			}
+			page := model.BuildPage(got, time.Now(), "")
+			if page.AuthError != (tt.want == model.ErrNotAuthenticated) {
+				t.Errorf("AuthError = %v", page.AuthError)
+			}
+		})
 	}
 }

@@ -19,6 +19,13 @@
 </header>
 
 <main>
+  {{if .AuthError}}
+  <div class="banner" role="alert">
+    <strong>Not signed in to Google Cloud.</strong>
+    The server's credentials are missing or expired. Locally, run
+    <code>gcloud auth application-default login</code>, then click Refresh.
+  </div>
+  {{end}}
   {{if not .Groups}}<p class="empty">No secrets configured.</p>{{end}}
   {{range .Groups}}
   <section class="group">

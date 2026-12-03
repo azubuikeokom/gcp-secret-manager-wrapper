@@ -38,6 +38,9 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 64px; }
        border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .btn:hover { border-color: var(--accent); }
 .btn.ghost { background: transparent; }
+.banner { color: var(--err); background: var(--err-bg); border: 1px solid var(--err); border-radius: 8px;
+          padding: 10px 14px; margin: 16px 0 8px; }
+.banner code { font-family: var(--mono); font-size: 13px; }
 .empty { color: var(--quiet); text-align: center; padding: 32px; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
          padding: 8px 14px; border-radius: 8px; font-size: 13px; }

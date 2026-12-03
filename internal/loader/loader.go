@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -43,6 +44,7 @@ func (l *Loader) Load(ctx context.Context) []model.Secret {
 			refs, err := l.src.List(ctxT, src.Project, d.Labels)
 			cancel()
 			if err != nil {
+				slog.Warn("secret discovery failed", "project", src.Project, "labels", d.Labels, "err", err)
 				out = append(out, model.Secret{
 					Project: src.Project, Name: discoverName(d.Labels),
 					Group: d.Group, Error: describe(err),
@@ -87,6 +89,7 @@ func (l *Loader) loadOne(ctx context.Context, j job) model.Secret {
 		return l.src.Access(ctxT, j.project, j.secret.Name, j.secret.Version)
 	})
 	if err != nil {
+		slog.Warn("secret fetch failed", "project", j.project, "secret", j.secret.Name, "err", err)
 		ms.Error = describe(err)
 		return ms
 	}
@@ -111,7 +114,7 @@ func withRetry(ctx context.Context, attempts int, fn func(context.Context) (sour
 	delay := 200 * time.Millisecond
 	for i := 0; i < attempts; i++ {
 		p, err = fn(ctx)
-		if err == nil || errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrPermissionDenied) {
+		if err == nil || source.Permanent(err) {
 			return p, err
 		}
 		if i == attempts-1 {
@@ -127,16 +130,25 @@ func withRetry(ctx context.Context, attempts int, fn func(context.Context) (sour
 	return p, err
 }
 
+// describe turns an error into a short reason for the page.
 func describe(err error) string {
 	switch {
-	case errors.Is(err, source.ErrNotFound):
-		return "not found"
+	case errors.Is(err, source.ErrUnauthenticated):
+		return model.ErrNotAuthenticated
 	case errors.Is(err, source.ErrPermissionDenied):
-		return "permission denied"
+		return model.ErrPermissionDenied
+	case errors.Is(err, source.ErrNotFound):
+		return model.ErrNotFound
+	case errors.Is(err, source.ErrInvalid):
+		return model.ErrInvalid
+	case errors.Is(err, source.ErrRateLimited):
+		return model.ErrRateLimited
+	case errors.Is(err, source.ErrUnavailable):
+		return model.ErrUnavailable
 	case errors.Is(err, context.DeadlineExceeded):
-		return "timed out"
+		return model.ErrTimedOut
 	}
-	return "fetch failed: " + err.Error()
+	return model.ErrFetchFailed
 }
 
 // discoverName labels a failed discovery on the page.
